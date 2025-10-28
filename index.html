@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>شركة دينار بودكاست للاستثمارات المالية - حاسبة الأرباح الاحترافية</title>
+
+<!-- مكتبات -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+<style>
+body {
+  font-family: "Tahoma", sans-serif;
+  background: #0a2342;
+  color: #fff;
+  display: flex;
+  justify-content: center;
+  padding: 20px;
+}
+.container {
+  background: #163d74;
+  padding: 20px;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 950px;
+  position: relative;
+}
+header { text-align: center; margin-bottom: 15px; }
+header h1 { color: #fff; font-size: 22px; margin: 10px 0 5px 0; }
+input, select, textarea {
+  width: 100%; padding: 8px; margin: 5px 0;
+  border-radius: 6px; border: none;
+}
+button {
+  padding: 10px 15px; margin: 5px;
+  background: #007bff; border: none; color: #fff;
+  border-radius: 6px; cursor: pointer;
+  transition: 0.3s;
+}
+button:hover { background: #0056b3; }
+.actions { text-align: center; margin-top: 10px; }
+.share-btn {
+  background: #28a745 !important;
+}
+table {
+  width: 100%; border-collapse: collapse; margin-top: 10px;
+  background: #fff; color: #000;
+}
+th, td { border: 1px solid #ddd; padding: 6px; text-align: center; }
+#chartCanvas {
+  margin-top: 15px; background: #fff; padding: 10px; border-radius: 8px;
+}
+#qrCode {
+  position: absolute; left: 20px; bottom: 20px;
+}
+footer {
+  text-align: center; color: #ccc; font-size: 12px; margin-top: 10px;
+}
+</style>
+</head>
+
+<body>
+<div class="container" id="captureArea">
+<header>
+  <h1>شركة دينار بودكاست للاستثمارات المالية</h1>
+  <p>حاسبة الأرباح الاحترافية</p>
+</header>
+
+<label>اسم الزبون:</label><input id="clientName" type="text">
+<label>تاريخ بدء التعاقد:</label><input id="startDate" type="date">
+<label>تاريخ جني الأرباح:</label><input id="endDate" type="date">
+<label>رأس المال:</label><input id="capital" type="number">
+<label>نسبة الربح لكل فترة (%):</label><input id="percent" type="number">
+<label>طريقة الأرباح:</label>
+<select id="profitType">
+  <option value="تراكمية">تراكمية</option>
+  <option value="ثابتة">ثابتة</option>
+</select>
+<label>نوع المدة:</label>
+<select id="durationUnit">
+  <option value="يوم">يوم</option>
+  <option value="شهر">شهر</option>
+  <option value="سنة">سنة</option>
+</select>
+<label>عدد المدة:</label><input id="durationVal" type="number">
+<label>العملة:</label>
+<select id="currency">
+  <option value="دولار">دولار</option>
+  <option value="يورو">يورو</option>
+  <option value="دينار عراقي">دينار عراقي</option>
+</select>
+<label>نسبة أرباح الزبون (%):</label><input id="clientProfitPercent" type="number">
+<label>نسبة أرباحي (%):</label><input id="myProfitPercent" type="number">
+<label>ملاحظات إضافية:</label><textarea id="notes"></textarea>
+<label>نوع محتوى QR:</label>
+<select id="qrMode">
+  <option value="txid">رقم المعاملة فقط</option>
+  <option value="full">كل بيانات العملية</option>
+</select>
+
+<div class="actions">
+  <button id="calcBtn">احسب الأرباح</button>
+  <button id="pdfBtn">📄 حفظ PDF</button>
+  <button id="pngBtn">🖼️ حفظ PNG</button>
+  <button id="shareBtn" class="share-btn">🔗 مشاركة</button>
+</div>
+
+<div id="results" style="position:relative;margin-top:15px;"></div>
+<canvas id="chartCanvas" height="200"></canvas>
+<div id="qrCode"></div>
+
+<footer>© شركة دينار بودكاست للاستثمارات المالية – جميع الحقوق محفوظة</footer>
+</div>
+
+<script>
+let chart, txidGlobal, clientGlobal, startGlobal, endGlobal, capitalGlobal, currencyGlobal, profitTypeGlobal, totalProfitGlobal;
+
+// ✅ كود مختصر للمعاملة (مثل TX-5A9F2C)
+function generateTransactionID() {
+  const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
+  return "TX-" + rand;
+}
+
+document.getElementById("calcBtn").addEventListener("click", ()=>{
+  const client=document.getElementById("clientName").value||"غير محدد";
+  const start=document.getElementById("startDate").value||"-";
+  const end=document.getElementById("endDate").value||"-";
+  const capital=parseFloat(document.getElementById("capital").value)||0;
+  const percent=parseFloat(document.getElementById("percent").value)||0;
+  const type=document.getElementById("profitType").value;
+  const duration=parseInt(document.getElementById("durationVal").value)||1;
+  const currency=document.getElementById("currency").value;
+  const clientP=parseFloat(document.getElementById("clientProfitPercent").value)||0;
+  const myP=parseFloat(document.getElementById("myProfitPercent").value)||0;
+  const notes=document.getElementById("notes").value||"";
+  const qrMode=document.getElementById("qrMode").value;
+
+  const txid=generateTransactionID();
+  txidGlobal=txid; clientGlobal=client; startGlobal=start; endGlobal=end;
+  capitalGlobal=capital; currencyGlobal=currency; profitTypeGlobal=type;
+
+  let totalProfit=0, currentCapital=capital;
+  let tableRows='', labels=[], balances=[];
+
+  for(let i=1;i<=duration;i++){
+    let profit=(type==='تراكمية')?currentCapital*(percent/100):capital*(percent/100);
+    if(type==='تراكمية') currentCapital+=profit;
+    totalProfit+=profit;
+    const balance=(type==='تراكمية')?currentCapital:capital+totalProfit;
+    tableRows+=`<tr><td>${i}</td><td>${profit.toFixed(2)}</td><td>${totalProfit.toFixed(2)}</td><td>${balance.toFixed(2)}</td></tr>`;
+    labels.push(i); balances.push(balance.toFixed(2));
+  }
+
+  totalProfitGlobal = totalProfit;
+
+  const clientShare=totalProfit*(clientP/100);
+  const myShare=totalProfit*(myP/100);
+
+  document.getElementById("results").innerHTML=`
+  <h3>نتائج العملية: ${txid}</h3>
+  <table><tr><th>المدة</th><th>الربح</th><th>إجمالي الأرباح</th><th>الرصيد</th></tr>${tableRows}</table>
+  <p>اسم الزبون: ${client}<br>تاريخ البدء: ${start} | تاريخ الجني: ${end}<br>
+  رأس المال: ${capital} ${currency} | نوع الحساب: ${type}<br>
+  إجمالي الأرباح: ${totalProfit.toFixed(2)} ${currency}<br>
+  أرباح الزبون: ${clientShare.toFixed(2)} ${currency} | أرباحي: ${myShare.toFixed(2)} ${currency}</p>
+  ${notes?`<p>ملاحظات: ${notes}</p>`:''}`;
+
+  const ctx=document.getElementById("chartCanvas").getContext("2d");
+  if(chart) chart.destroy();
+  chart=new Chart(ctx,{type:'line',data:{labels:labels,datasets:[{label:'الرصيد الكلي',data:balances,borderColor:'blue',backgroundColor:'rgba(0,150,255,0.3)',fill:true}]}});
+
+  document.getElementById("qrCode").innerHTML='';
+  let qrData=(qrMode==='txid')?txid:JSON.stringify({txid,client,start,end,capital,totalProfit,currency});
+  new QRCode(document.getElementById("qrCode"),{text:qrData,width:100,height:100,colorDark:"#000",colorLight:"#fff"});
+});
+
+async function exportFile(type){
+  const { jsPDF } = window.jspdf;
+  const captureArea=document.getElementById("captureArea");
+  const canvas=await html2canvas(captureArea,{backgroundColor:"#fff",scale:2});
+  const imgData=canvas.toDataURL("image/png");
+
+  if(type==="pdf"){
+    const pdf=new jsPDF("p","mm","a4");
+    const pageWidth=210;
+    const imgHeight=(canvas.height*pageWidth)/canvas.width;
+
+    pdf.text("تقرير الأرباح - شركة دينار بودكاست", pageWidth/2, 20, {align:"center"});
+    pdf.addImage(imgData, "PNG", 0, 30, pageWidth, imgHeight);
+    pdf.save(`تقرير_${txidGlobal}.pdf`);
+  } else {
+    const link=document.createElement("a");
+    link.href=imgData;
+    link.download=`تقرير_${txidGlobal}.png`;
+    link.click();
+  }
+}
+
+// ✅ زر المشاركة
+document.getElementById("shareBtn").addEventListener("click", ()=>{
+  const shareText = `📊 تقرير أرباح من شركة دينار بودكاست\nاسم الزبون: ${clientGlobal}\nالربح الإجمالي: ${totalProfitGlobal?.toFixed(2)} ${currencyGlobal}\nرقم المعاملة: ${txidGlobal}`;
+  const url = window.location.href;
+
+  if (navigator.share) {
+    navigator.share({ title: "تقرير أرباح دينار بودكاست", text: shareText, url })
+      .catch(console.error);
+  } else {
+    const encoded = encodeURIComponent(`${shareText}\n${url}`);
+    const whatsapp = `https://wa.me/?text=${encoded}`;
+    window.open(whatsapp, "_blank");
+  }
+});
+
+document.getElementById("pdfBtn").addEventListener("click",()=>exportFile("pdf"));
+document.getElementById("pngBtn").addEventListener("click",()=>exportFile("png"));
+</script>
+</body>
+</html>
